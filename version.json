@@ -1,4 +1,1 @@
-{
-  "version": "6.2",
-  "changelog": "Тихий режим JSON-команд, онлайн-проверка обновлений GitHub и git_push"
-}
+﻿{"version": "6.3", "changelog": "Фикс парсера Gemini (режим Tree/Code, проверка видимой кнопки Stop), чистый UTF-8 в bridge.py"}

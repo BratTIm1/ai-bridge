@@ -1,10 +1,10 @@
-const executedSignatures = new Set();
+﻿const executedSignatures = new Set();
 let isReady = false;
 const IS_DEEPSEEK = location.hostname.includes("deepseek.com");
 
 const BRIDGE_SYSTEM_PROMPT = `СИСТЕМНАЯ ИНСТРУКЦИЯ (AI Bridge FULL CONTROL v6.2):
 Ты подключён к моему ПК (Windows) через локальный мост. Чтобы выполнить действие на компьютере, выводи в ответе JSON-блок формата:
-\`\`\`json
+\`\`\`text
 {"action": "название", "target": "цель", "content": "содержимое", "extra": "доп_параметр"}
 \`\`\`
 
@@ -81,7 +81,8 @@ function getBlockText(el) {
 function getAssistantContainers() {
   const allEls = getAllElementsDeep();
   if (!IS_DEEPSEEK) {
-    return allEls.filter(el => el.tagName === "MODEL-RESPONSE");
+    const m = allEls.filter(el => el.tagName === "MODEL-RESPONSE" || el.tagName === "MESSAGE-CONTENT");
+    return m.length ? m : allEls.filter(el => el.matches && el.matches("code-block, pre"));
   }
   // DeepSeek: ответы ассистента обычно содержат .ds-markdown (у сообщений юзера её нет)
   const mdBlocks = allEls.filter(el => el.matches && el.matches("pre, code")); if (mdBlocks.length) return mdBlocks; const _x = allEls.filter(el => el.matches && el.matches("pre, code"));
@@ -93,7 +94,12 @@ function getAssistantContainers() {
 function isGenerating() { if (IS_DEEPSEEK) return false;
   const allEls = getAllElementsDeep();
   if (!IS_DEEPSEEK) {
-    return allEls.some(el => el.tagName === "BUTTON" && /Stop|Остановить/i.test(el.getAttribute("aria-label") || ""));
+    return allEls.some(el => {
+      if (el.tagName !== "BUTTON") return false;
+      if (!/Stop|Остановить/i.test(el.getAttribute("aria-label") || "")) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
   }
   // DeepSeek: проверяем кнопку остановки генерации (обычно квадрат стопа или aria-label Stop)
   const stopBtn = allEls.find(el =>
@@ -113,7 +119,7 @@ function isGenerating() { if (IS_DEEPSEEK) return false;
 setTimeout(() => {
   const responses = getAssistantContainers();
   responses.forEach((resp, idx) => {
-    const innerEls = getAllElementsDeep(resp.shadowRoot || resp);
+    const innerEls = [resp, ...getAllElementsDeep(resp.shadowRoot || resp)];
     for (const el of innerEls) {
       if (!el.matches || !el.matches("code-block, pre, code")) continue;
       const parsed = extractJsonCommand(getBlockText(el));
