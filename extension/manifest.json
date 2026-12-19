@@ -1,11 +1,25 @@
 {
   "manifest_version": 3,
-  "name": "AI PC Bridge (Gemini + DeepSeek)",
-  "version": "6.2",
+  "name": "AI PC Bridge (Universal)",
+  "version": "6.3",
+  "description": "Local Windows automation bridge for Gemini, AI Studio, ChatGPT, Claude, DeepSeek, Alice, GigaChat, Perplexity, Qwen, Kimi & Grok.",
   "host_permissions": [
     "http://127.0.0.1:8000/*",
     "https://gemini.google.com/*",
-    "https://chat.deepseek.com/*"
+    "https://aistudio.google.com/*",
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "https://claude.ai/*",
+    "https://chat.deepseek.com/*",
+    "https://alice.yandex.ru/*",
+    "https://ya.ru/*",
+    "https://giga.chat/*",
+    "https://www.perplexity.ai/*",
+    "https://perplexity.ai/*",
+    "https://chat.qwen.ai/*",
+    "https://kimi.moonshot.cn/*",
+    "https://kimi.ai/*",
+    "https://grok.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -14,14 +28,26 @@
     {
       "matches": [
         "https://gemini.google.com/*",
-        "https://gemini.google.com/u/*",
-        "https://chat.deepseek.com/*"
+        "https://aistudio.google.com/*",
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://chat.deepseek.com/*",
+        "https://alice.yandex.ru/*",
+        "https://ya.ru/alice*",
+        "https://giga.chat/*",
+        "https://www.perplexity.ai/*",
+        "https://perplexity.ai/*",
+        "https://chat.qwen.ai/*",
+        "https://kimi.moonshot.cn/*",
+        "https://kimi.ai/*",
+        "https://grok.com/*"
       ],
       "js": [
         "content.js"
       ],
-      "run_at": "document_start",
-      "all_frames": true
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ]
 }
