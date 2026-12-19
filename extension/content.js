@@ -2,6 +2,51 @@ const executedSignatures = new Set();
 let isReady = false;
 let scanTimer = null;
 const BRIDGE_MARKER = "⚡[AB] ";
+const BRIDGE_PROMPT = `СИСТЕМНАЯ ИНСТРУКЦИЯ (AI Bridge FULL CONTROL v6.2):
+Ты подключён к моему ПК (Windows) через локальный мост. Чтобы выполнить действие на компьютере, выводи в ответе JSON-блок формата:
+\`\`\`json
+{"action": "название", "target": "цель", "content": "содержимое", "extra": "доп_параметр"}
+\`\`\`
+
+Доступные команды (action):
+1. Программы и ссылки:
+- "open_app" | target: имя программы ("calc", "notepad", "chrome", "telegram", "steam", "discord" и т.д.)
+- "kill_app" | target: имя процесса ("notepad.exe")
+- "open_url" | target: URL ("https://...")
+
+2. Файлы, папки и код (по умолчанию пути от Рабочего стола, либо полный путь):
+- "read_file" | target: путь к файлу, extra: опционально диапазон строк ("1:120")
+- "list_dir" | target: путь к папке (если пусто — Рабочий стол)
+- "write_file" | target: "Desktop/script.py", content: текст файла, extra: "open" (открыть) или "run" (запустить .py в cmd)
+- "append_file" | target: путь, content: текст для дозаписи
+- "delete_path" | target: путь к файлу/папке
+- "open_path" | target: путь к файлу/папке
+
+3. Клавиатура и ввод:
+- "paste_text" | content: любой текст/код (вставляет через буфер Ctrl+V), extra: "enter" (нажать Enter после вставки)
+- "type_text" | target: латинский текст для посимвольного ввода
+- "hotkey" | target: комбинация ("ctrl+c", "alt+tab", "win+d", "ctrl+shift+esc")
+- "press_key" | target: клавиша ("enter", "esc", "space", "tab"), extra: количество нажатий
+
+4. Мышь и экран:
+- "mouse_click" | target: "x,y", extra: "left" / "right" / "middle"
+- "mouse_double_click" | target: "x,y"
+- "mouse_move" | target: "x,y"
+- "scroll" | target: число (например "-500" вниз, "500" вверх)
+- "screenshot" | target: путь (или пусто), extra: "open"
+
+5. Окна, звук, терминал и цепочки:
+- "window" | target: часть заголовка окна, extra: "focus" / "minimize" / "maximize" / "close"
+- "media" | target: "play_pause" / "next" / "prev" / "mute" / "vol_up" / "vol_down", extra: кол-во шагов
+- "shell" | target: команда CMD (таймаут 15с)
+- "powershell" | target: команда PowerShell (таймаут 15с)
+- "batch" | content: JSON-массив шагов [{"action": "...", "target": "..."}, {"action": "sleep", "target": "0.5"}]
+
+Правила:
+- Для обычных разговоров отвечай текстом как обычно.
+- Для проверки файлов и папок всегда предпочитай "read_file" и "list_dir". Когда нужно действие на ПК — выводи валидный JSON-блок. Если нужно сделать несколько действий подряд (например, открыть Блокнот -> подождать -> вставить текст), используй "batch".
+
+Подтверди подключение одной короткой фразой: "⚡ Мост подключён. Готов управлять ПК."`;
 
 const HOST = location.hostname;
 
@@ -122,6 +167,29 @@ function injectStyles() {
   style.id = "ai-bridge-ui-styles";
   style.textContent = `
     @keyframes ab-spin { to { transform: rotate(360deg); } }
+    #ab-floating-btn {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 999999;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: rgba(15, 23, 42, 0.92);
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+      transition: transform .15s ease, border-color .15s ease, opacity .15s ease;
+      user-select: none;
+    }
+    #ab-floating-btn:hover { transform: translateY(-1px); border-color: #38bdf8; }
     .ab-card {
       background: rgba(18, 24, 38, 0.92);
       border: 1px solid rgba(56, 189, 248, 0.25);
@@ -194,6 +262,41 @@ function injectStyles() {
   (document.head || document.documentElement).appendChild(style);
 }
 
+function mountFloatingButton() {
+  if (document.getElementById("ab-floating-btn") || !document.body) return;
+  const btn = document.createElement("button");
+  btn.id = "ab-floating-btn";
+  btn.type = "button";
+  btn.title = "PC: Bridge — отправить системный промпт в чат";
+
+  const dot = document.createElement("span");
+  dot.className = "ab-dot";
+  dot.id = "ab-btn-dot";
+
+  const label = document.createElement("span");
+  label.id = "ab-btn-label";
+  label.textContent = "PC: Bridge";
+
+  btn.appendChild(dot);
+  btn.appendChild(label);
+
+  btn.addEventListener("click", () => {
+    autoReplyToChat(BRIDGE_PROMPT);
+    label.textContent = "✓ Отправлено";
+    setTimeout(() => {
+      label.textContent = "PC: Bridge";
+    }, 1500);
+  });
+
+  document.body.appendChild(btn);
+}
+
+function setButtonBusy(isBusy) {
+  const dot = document.getElementById("ab-btn-dot");
+  if (!dot) return;
+  dot.className = isBusy ? "ab-spinner" : "ab-dot";
+}
+
 function estTokens(text) {
   if (!text) return 0;
   return Math.max(1, Math.ceil(text.length / 4));
@@ -212,7 +315,7 @@ function extractJsonCommand(rawText) {
   if (!candidate.includes('"action"')) return null;
   try {
     const obj = JSON.parse(candidate);
-    if (obj && typeof obj.action === "string") return { obj, rawJson: candidate };
+    if (obj && typeof obj.action === "string" && obj.action !== "название") return { obj, rawJson: candidate };
   } catch (e) {}
   return null;
 }
@@ -282,8 +385,13 @@ function autoReplyToChat(text) {
 
   setTimeout(() => {
     const sendBtn = document.querySelector(ACTIVE_ADAPTER.send);
-    if (sendBtn && !sendBtn.disabled) sendBtn.click();
-    else input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
+    if (sendBtn) {
+      sendBtn.disabled = false;
+      sendBtn.removeAttribute("disabled");
+      sendBtn.click();
+    } else {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
+    }
   }, 200);
 }
 
@@ -291,6 +399,7 @@ function collapseAssistantCommand(container, cmdObj, rawJson) {
   if (!container || container.dataset.bridgeCollapsed === "1") return;
   container.dataset.bridgeCollapsed = "1";
 
+  setButtonBusy(true);
   const t0 = performance.now();
   const shortTarget = cmdObj.target ? `: ${String(cmdObj.target).slice(0, 40)}` : "";
   const card = createUiCard({
@@ -304,6 +413,7 @@ function collapseAssistantCommand(container, cmdObj, rawJson) {
   container.parentNode?.insertBefore(card.wrapper, container);
 
   chrome.runtime.sendMessage({ type: "EXEC_CMD", cmd: cmdObj }, (response) => {
+    setButtonBusy(false);
     const sec = ((performance.now() - t0) / 1000).toFixed(2);
     if (chrome.runtime.lastError || !response || !response.ok) {
       const errMsg = response?.message || chrome.runtime.lastError?.message || "Ошибка моста";
@@ -357,6 +467,7 @@ function collapseBridgeOutputMessages() {
 
 function scanPage() {
   injectStyles();
+  mountFloatingButton();
   collapseBridgeOutputMessages();
   if (!isReady || isGenerating()) return;
 
@@ -383,6 +494,7 @@ function scheduleScan() {
 
 setTimeout(() => {
   injectStyles();
+  mountFloatingButton();
   document.querySelectorAll("pre, code, code-block").forEach((el) => {
     const parsed = extractJsonCommand(getBlockText(el));
     if (parsed) executedSignatures.add(parsed.rawJson.replace(/\s+/g, ""));
