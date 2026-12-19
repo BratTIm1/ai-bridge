@@ -4,8 +4,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .then(r => r.json())
       .then(data => sendResponse({
         online: true,
-        localVersion: data.local_version || "6.2",
-        remoteVersion: data.remote_version || "6.2",
+        localVersion: data.local_version || "7.0",
+        remoteVersion: data.remote_version || "7.0",
         hasUpdate: !!data.has_update,
         changelog: data.changelog || ""
       }))

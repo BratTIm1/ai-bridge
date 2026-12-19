@@ -2,7 +2,7 @@ const executedSignatures = new Set();
 let isReady = false;
 let scanTimer = null;
 const BRIDGE_MARKER = "⚡[AB] ";
-const BRIDGE_PROMPT = `СИСТЕМНАЯ ИНСТРУКЦИЯ (AI Bridge FULL CONTROL v6.2):
+const BRIDGE_PROMPT = `СИСТЕМНАЯ ИНСТРУКЦИЯ (AI Bridge FULL CONTROL v7.0):
 Ты подключён к моему ПК (Windows) через локальный мост. Чтобы выполнить действие на компьютере, выводи в ответе JSON-блок формата:
 \`\`\`json
 {"action": "название", "target": "цель", "content": "содержимое", "extra": "доп_параметр"}

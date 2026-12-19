@@ -1,1 +1,1 @@
-﻿{"version": "6.3", "changelog": "Фикс парсера Gemini (режим Tree/Code, проверка видимой кнопки Stop), чистый UTF-8 в bridge.py"}
+{"version": "7.0", "changelog": "AI Bridge v7.0: restore prompt, clean UTF-8 README, 11 adapters"}

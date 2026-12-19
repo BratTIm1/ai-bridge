@@ -1,4 +1,4 @@
-﻿import base64
+import base64
 import ctypes
 import glob
 import json
@@ -434,13 +434,13 @@ def run_action(cmd: CommandPayload) -> str:
             repo_dir = os.path.dirname(os.path.abspath(__file__))
             commit_msg = content if content else (target if target else "fix: update ai-bridge")
             vp = os.path.join(repo_dir, "version.json")
-            new_v = "6.3"
+            new_v = "7.0"
             try:
-                cur = {"version": "6.2", "changelog": commit_msg}
+                cur = {"version": "7.0", "changelog": commit_msg}
                 if os.path.exists(vp):
                     with open(vp, "r", encoding="utf-8") as vf:
                         cur = json.load(vf)
-                parts = str(cur.get("version", "6.2")).split(".")
+                parts = str(cur.get("version", "7.0")).split(".")
                 parts[-1] = str(int(parts[-1]) + 1)
                 new_v = ".".join(parts)
                 with open(vp, "w", encoding="utf-8") as vf:
@@ -542,12 +542,12 @@ def run_action(cmd: CommandPayload) -> str:
 
 @app.get("/status")
 def get_status():
-    local_v = "6.2"
+    local_v = "7.0"
     try:
         vp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json")
         if os.path.exists(vp):
             with open(vp, "r", encoding="utf-8") as vf:
-                local_v = str(json.load(vf).get("version", "6.2"))
+                local_v = str(json.load(vf).get("version", "7.0"))
     except Exception:
         pass
     remote_v = local_v
@@ -646,7 +646,7 @@ def execute_command(cmd: CommandPayload):
 
 if __name__ == "__main__":
     print("=" * 55)
-    print("🚀 AI Bridge FULL CONTROL v6.2 запущен (127.0.0.1:8000)")
+    print("🚀 AI Bridge FULL CONTROL v7.0 запущен (127.0.0.1:8000)")
     print("🧰 Инструменты: файлы, код, буфер, мышь, окна, звук, PS")
     print("=" * 55)
     uvicorn.run(app, host="127.0.0.1", port=8000, log_level="error")

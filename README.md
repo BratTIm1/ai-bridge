@@ -1,6 +1,6 @@
 # 🚀 AI Bridge — Управление Windows через ИИ (Microsoft Edge)
 
-[![Release](https://img.shields.io/badge/Release-6.2-brightgreen?style=for-the-badge)](https://github.com/FANI123-PNG/ai-bridge/releases/latest) ![Browser](https://img.shields.io/badge/Browser-Microsoft%20Edge-0078D7?style=for-the-badge) ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-blue?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.10%2B-yellow?style=for-the-badge)
+[![Release](https://img.shields.io/badge/Release-7.0-brightgreen?style=for-the-badge)](https://github.com/FANI123-PNG/ai-bridge/releases/latest) ![Browser](https://img.shields.io/badge/Browser-Microsoft%20Edge-0078D7?style=for-the-badge) ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-blue?style=for-the-badge) ![Python](https://img.shields.io/badge/Python-3.10%2B-yellow?style=for-the-badge)
 
 Локальный мост между браузером **Microsoft Edge** (чат с Gemini или DeepSeek) и твоим ПК на Windows. Позволяет ПРЯМО ИЗ ДИАЛОГОВОГО ИИ запускать программы, работать с файлами, выполнять команды в консоли, управлять окнами, буфером обмена и делать скриншоты.
 
@@ -11,7 +11,7 @@
 ## 📦 Пошаговая установка в Microsoft Edge
 
 ### Шаг 1. Скачай проект и запусти сервер (`start.bat`)
-1. Скачай **`ai-bridge-6.2.zip`** из раздела **[Releases](https://github.com/FANI123-PNG/ai-bridge/releases/latest)** (или через **Code → Download ZIP**) и распакуй в любую папку.
+1. Скачай **`ai-bridge-7.0.zip`** из раздела **[Releases](https://github.com/FANI123-PNG/ai-bridge/releases/latest)** (или через **Code → Download ZIP**) и распакуй в любую папку.
 2. Запусти **`start.bat`** двойным кликом — скрипт сам проверит Python, установит недостающие библиотеки из `requirements.txt` и запустит локальный сервер на `http://127.0.0.1:8000`.
 
 ---
@@ -49,7 +49,7 @@
 
 ---
 
-## 🛠 Возможности моста (`bridge.py` 6.2)
+## 🛠 Возможности моста (`bridge.py` 7.0)
 
 - **Программы и окна:** запуск приложений и ярлыков (`open_app`), закрытие процессов (`kill_app`), управление окнами (`window`).
 - **Файлы и скрипты:** чтение/запись файлов (`read_file`, `write_file`), мгновенный запуск Python-скриптов (`extra="run"`).
