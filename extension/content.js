@@ -1,6 +1,7 @@
 const executedSignatures = new Set();
 let isReady = false;
 let scanTimer = null;
+const BRIDGE_MARKER = "⚡[AB] ";
 
 const HOST = location.hostname;
 
@@ -9,7 +10,7 @@ const ADAPTERS = [
     name: "gemini",
     match: () => HOST.includes("gemini.google.com"),
     assistant: "model-response, message-content, .model-response-text",
-    user: "user-query, .query-text, [data-test-id='user-query']",
+    user: "user-query, .user-query-container, .query-text, [data-test-id='user-query']",
     input: "div[contenteditable='true'][role='textbox'], rich-textarea div[contenteditable='true'], textarea",
     send: "button[aria-label*='Send' i], button[aria-label*='Отправить' i], button.send-button",
     stop: "button[aria-label*='Stop' i], button[aria-label*='Остановить' i]"
@@ -115,35 +116,99 @@ const ACTIVE_ADAPTER = ADAPTERS.find(a => a.match()) || {
   stop: "button[aria-label*='Stop' i], button[aria-label*='Остановить' i]"
 };
 
-const BRIDGE_SYSTEM_PROMPT = `СИСТЕМНАЯ ИНСТРУКЦИЯ (AI Bridge FULL CONTROL v6.3):
-Ты подключён к моему ПК (Windows) через локальный мост. Чтобы выполнить действие на компьютере, выводи в ответе JSON-блок формата:
-\`\`\`json
-{"action": "название", "target": "цель", "content": "содержимое", "extra": "доп_параметр"}
-\`\`\`
+function injectStyles() {
+  if (document.getElementById("ai-bridge-ui-styles")) return;
+  const style = document.createElement("style");
+  style.id = "ai-bridge-ui-styles";
+  style.textContent = `
+    @keyframes ab-spin { to { transform: rotate(360deg); } }
+    .ab-card {
+      background: rgba(18, 24, 38, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 12px;
+      padding: 6px 12px;
+      margin: 6px 0;
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 12.5px;
+      max-width: 100%;
+      box-sizing: border-box;
+      backdrop-filter: blur(8px);
+    }
+    .ab-card.ab-out {
+      border-color: rgba(167, 139, 250, 0.35);
+      background: rgba(24, 19, 41, 0.92);
+    }
+    .ab-card.ab-ok { border-color: rgba(74, 222, 128, 0.35); }
+    .ab-card.ab-err { border-color: rgba(248, 113, 113, 0.45); }
+    .ab-card summary {
+      list-style: none;
+      outline: none;
+      cursor: pointer;
+      user-select: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .ab-card summary::-webkit-details-marker { display: none; }
+    .ab-left { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+    .ab-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ab-meta {
+      font-size: 11px;
+      color: #94a3b8;
+      background: rgba(255,255,255,0.06);
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .ab-spinner {
+      width: 12px; height: 12px;
+      border: 2px solid rgba(56, 189, 248, 0.3);
+      border-top-color: #38bdf8;
+      border-radius: 50%;
+      animation: ab-spin .8s linear infinite;
+      flex-shrink: 0;
+    }
+    .ab-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #4ade80; flex-shrink: 0;
+    }
+    .ab-dot.ab-dot-out { background: #a78bfa; }
+    .ab-dot.ab-dot-err { background: #f87171; }
+    .ab-pre {
+      margin: 8px 0 2px;
+      padding: 8px 10px;
+      background: #0b101d;
+      border-radius: 8px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      max-height: 280px;
+      overflow-y: auto;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+  `;
+  (document.head || document.documentElement).appendChild(style);
+}
 
-Доступные команды (action):
-- open_app, kill_app, open_url
-- read_file, list_dir, write_file, append_file, delete_path, open_path
-- paste_text, type_text, hotkey, press_key
-- mouse_click, mouse_double_click, mouse_move, scroll, screenshot
-- window, media, shell, powershell, batch
-
-Правила:
-- Для обычных разговоров отвечай текстом как обычно.
-- Когда нужно действие на ПК — выводи валидный JSON-блок.
-Подтверди подключение одной короткой фразой: "⚡ Мост подключён. Готов управлять ПК."`;
+function estTokens(text) {
+  if (!text) return 0;
+  return Math.max(1, Math.ceil(text.length / 4));
+}
 
 function getBlockText(el) {
-  return (el?.textContent || el?.innerText || "").trim();
+  return (el?.textContent || el?.innerText || "").replace(/\u200B|\u00A0/g, " ").trim();
 }
 
 function extractJsonCommand(rawText) {
   if (!rawText) return null;
-  const cleaned = rawText.replace(/\u200B|\u00A0/g, " ").trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
+  const start = rawText.indexOf("{");
+  const end = rawText.lastIndexOf("}");
   if (start === -1 || end === -1 || end <= start) return null;
-  const candidate = cleaned.slice(start, end + 1);
+  const candidate = rawText.slice(start, end + 1);
   if (!candidate.includes('"action"')) return null;
   try {
     const obj = JSON.parse(candidate);
@@ -160,34 +225,43 @@ function isGenerating() {
   }
 }
 
-function createSpoiler(titleText, bodyText, accentColor = "#38bdf8") {
+function createUiCard({ title, meta, body, cls = "", iconType = "dot-out" }) {
+  injectStyles();
   const wrapper = document.createElement("details");
   wrapper.dataset.bridgeSpoiler = "1";
-  wrapper.style.cssText = [
-    "background:#141b2d",
-    "border:1px solid #2b3a55",
-    "border-radius:10px",
-    "padding:6px 12px",
-    "margin:6px 0",
-    "color:#e2e8f0",
-    "font-family:'Segoe UI',system-ui,sans-serif",
-    "font-size:12.5px",
-    "cursor:pointer",
-    "max-width:100%",
-    "box-sizing:border-box"
-  ].join(";");
+  wrapper.className = `ab-card ${cls}`;
 
   const summary = document.createElement("summary");
-  summary.style.cssText = `font-weight:600;color:${accentColor};list-style:none;outline:none;user-select:none;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`;
-  summary.textContent = titleText;
+  const left = document.createElement("span");
+  left.className = "ab-left";
+
+  const icon = document.createElement("span");
+  if (iconType === "spinner") icon.className = "ab-spinner";
+  else if (iconType === "dot-ok") icon.className = "ab-dot";
+  else if (iconType === "dot-err") icon.className = "ab-dot ab-dot-err";
+  else icon.className = "ab-dot ab-dot-out";
+
+  const titleEl = document.createElement("span");
+  titleEl.className = "ab-title";
+  titleEl.textContent = title;
+
+  left.appendChild(icon);
+  left.appendChild(titleEl);
+
+  const metaEl = document.createElement("span");
+  metaEl.className = "ab-meta";
+  metaEl.textContent = meta;
+
+  summary.appendChild(left);
+  summary.appendChild(metaEl);
 
   const pre = document.createElement("pre");
-  pre.style.cssText = "margin:8px 0 2px;padding:8px;background:#0b1120;border-radius:6px;font-size:11.5px;color:#94a3b8;overflow-x:auto;white-space:pre-wrap;max-height:280px;overflow-y:auto;";
-  pre.textContent = bodyText;
+  pre.className = "ab-pre";
+  pre.textContent = body;
 
   wrapper.appendChild(summary);
   wrapper.appendChild(pre);
-  return { wrapper, summary, pre };
+  return { wrapper, icon, titleEl, metaEl, pre };
 }
 
 function autoReplyToChat(text) {
@@ -208,11 +282,8 @@ function autoReplyToChat(text) {
 
   setTimeout(() => {
     const sendBtn = document.querySelector(ACTIVE_ADAPTER.send);
-    if (sendBtn && !sendBtn.disabled) {
-      sendBtn.click();
-    } else {
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
-    }
+    if (sendBtn && !sendBtn.disabled) sendBtn.click();
+    else input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
   }, 200);
 }
 
@@ -220,54 +291,72 @@ function collapseAssistantCommand(container, cmdObj, rawJson) {
   if (!container || container.dataset.bridgeCollapsed === "1") return;
   container.dataset.bridgeCollapsed = "1";
 
-  const shortTarget = cmdObj.target ? `: ${String(cmdObj.target).slice(0, 48)}` : "";
-  const { wrapper, summary } = createSpoiler(`⏳ ${cmdObj.action}${shortTarget}`, rawJson, "#38bdf8");
+  const t0 = performance.now();
+  const shortTarget = cmdObj.target ? `: ${String(cmdObj.target).slice(0, 40)}` : "";
+  const card = createUiCard({
+    title: `Выполняю ${cmdObj.action}${shortTarget}...`,
+    meta: `~${estTokens(rawJson)} tok`,
+    body: rawJson,
+    iconType: "spinner"
+  });
 
   container.style.display = "none";
-  container.parentNode?.insertBefore(wrapper, container);
+  container.parentNode?.insertBefore(card.wrapper, container);
 
   chrome.runtime.sendMessage({ type: "EXEC_CMD", cmd: cmdObj }, (response) => {
+    const sec = ((performance.now() - t0) / 1000).toFixed(2);
     if (chrome.runtime.lastError || !response || !response.ok) {
-      const errMsg = response?.message || chrome.runtime.lastError?.message || "Ошибка моста (проверь start.bat)";
-      summary.style.color = "#f87171";
-      summary.textContent = `⚠️ ${cmdObj.action}${shortTarget} — ${errMsg.slice(0, 60)}`;
-      if (!cmdObj.no_reply) autoReplyToChat("⚡ Ошибка моста: " + errMsg.slice(0, 4000));
+      const errMsg = response?.message || chrome.runtime.lastError?.message || "Ошибка моста";
+      card.wrapper.classList.add("ab-err");
+      card.icon.className = "ab-dot ab-dot-err";
+      card.titleEl.textContent = `${cmdObj.action}${shortTarget} — ошибка`;
+      card.metaEl.textContent = `${sec}s • ~${estTokens(errMsg)} tok`;
+      if (!cmdObj.no_reply) autoReplyToChat(`${BRIDGE_MARKER}Ошибка моста: ` + errMsg.slice(0, 4000));
     } else {
       const out = response.result || response.message || "Выполнено";
-      summary.style.color = "#4ade80";
-      summary.textContent = `✅ ${cmdObj.action}${shortTarget}`;
-      if (!cmdObj.no_reply) {
-        const replyText = typeof out === "string" ? out : JSON.stringify(out, null, 2);
-        autoReplyToChat(`⚡ ${replyText.slice(0, 6000)}`);
-      }
+      const replyText = typeof out === "string" ? out : JSON.stringify(out, null, 2);
+      card.wrapper.classList.add("ab-ok");
+      card.icon.className = "ab-dot";
+      card.titleEl.textContent = `Готово: ${cmdObj.action}${shortTarget}`;
+      card.metaEl.textContent = `${sec}s • ~${estTokens(rawJson + replyText)} tok`;
+      if (!cmdObj.no_reply) autoReplyToChat(`${BRIDGE_MARKER}${replyText.slice(0, 6000)}`);
     }
   });
 }
 
 function collapseBridgeOutputMessages() {
-  let userNodes = [];
+  let nodes = [];
   try {
-    userNodes = Array.from(document.querySelectorAll(ACTIVE_ADAPTER.user));
+    nodes = Array.from(document.querySelectorAll(ACTIVE_ADAPTER.user));
   } catch (e) {}
 
-  for (const node of userNodes) {
-    if (node.dataset.bridgeOutCollapsed === "1") continue;
+  for (const node of nodes) {
+    if (node.dataset.bridgeOutCollapsed === "1" || node.querySelector("[data-bridge-spoiler='1']")) continue;
     const text = getBlockText(node);
-    if (!text.startsWith("⚡")) continue;
+    if (!text.startsWith(BRIDGE_MARKER)) continue;
 
     node.dataset.bridgeOutCollapsed = "1";
-    const firstLine = text.split("\n")[0].replace(/^⚡\s*/, "").slice(0, 68);
-    const label = `⚡ ${firstLine || "Результат команды"} (${text.length} симв.) — нажми чтобы развернуть`;
-    const { wrapper } = createSpoiler(label, text, "#a78bfa");
+    const cleanBody = text.slice(BRIDGE_MARKER.length).trim();
+    const toks = estTokens(cleanBody);
+    const label = cleanBody.startsWith("Ошибка моста:") ? "Ошибка выполнения" : "Результат отправлен в ИИ";
+    const card = createUiCard({
+      title: `⚡ ${label}`,
+      meta: `~${toks} tok • ${cleanBody.length} симв.`,
+      body: cleanBody,
+      cls: "ab-out",
+      iconType: "dot-out"
+    });
 
     Array.from(node.childNodes).forEach(ch => {
       if (ch.nodeType === 1) ch.style.display = "none";
+      else if (ch.nodeType === 3 && ch.textContent.trim()) ch.textContent = "";
     });
-    node.appendChild(wrapper);
+    node.appendChild(card.wrapper);
   }
 }
 
 function scanPage() {
+  injectStyles();
   collapseBridgeOutputMessages();
   if (!isReady || isGenerating()) return;
 
@@ -276,11 +365,11 @@ function scanPage() {
     blocks = Array.from(document.querySelectorAll("pre, code, code-block"));
   } catch (e) {}
 
-  blocks.forEach((el, idx) => {
+  blocks.forEach((el) => {
     if (el.dataset.bridgeCollapsed === "1" || el.closest("[data-bridge-spoiler='1']")) return;
     const parsed = extractJsonCommand(getBlockText(el));
     if (!parsed) return;
-    const sig = `cmd_${idx}_${parsed.rawJson.replace(/\s+/g, "")}`;
+    const sig = parsed.rawJson.replace(/\s+/g, "");
     if (executedSignatures.has(sig)) return;
     executedSignatures.add(sig);
     collapseAssistantCommand(el, parsed.obj, parsed.rawJson);
@@ -293,13 +382,14 @@ function scheduleScan() {
 }
 
 setTimeout(() => {
-  document.querySelectorAll("pre, code, code-block").forEach((el, idx) => {
+  injectStyles();
+  document.querySelectorAll("pre, code, code-block").forEach((el) => {
     const parsed = extractJsonCommand(getBlockText(el));
-    if (parsed) executedSignatures.add(`cmd_${idx}_${parsed.rawJson.replace(/\s+/g, "")}`);
+    if (parsed) executedSignatures.add(parsed.rawJson.replace(/\s+/g, ""));
   });
   isReady = true;
   collapseBridgeOutputMessages();
-}, 1200);
+}, 1000);
 
 const observer = new MutationObserver(scheduleScan);
 observer.observe(document.documentElement, { childList: true, subtree: true });
